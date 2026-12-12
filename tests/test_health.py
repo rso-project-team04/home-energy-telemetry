@@ -10,15 +10,15 @@ def client(checks):
     return TestClient(app)
 
 
-def test_live_je_vedno_ok():
+def test_live_is_always_ok():
     assert client({}).get("/health/live").status_code == 200
 
 
-def test_ready_ok_ko_vse_deluje():
+def test_ready_when_all_checks_pass():
     assert client({"nats": lambda: True}).get("/health/ready").status_code == 200
 
 
-def test_ready_503_ko_odvisnost_ne_dela():
+def test_not_ready_when_a_check_fails():
     r = client({"nats": lambda: True, "db": lambda: False}).get("/health/ready")
     assert r.status_code == 503
     assert r.json()["checks"]["db"] is False
