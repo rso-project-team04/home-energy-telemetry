@@ -1,7 +1,10 @@
+from datetime import datetime, timedelta
 from pathlib import Path
 from psycopg_pool import ConnectionPool
 from domain.entities import Measurement, StateChange, Value
 from domain.ports import EventRepository
+from domain.series import Point
+
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -59,6 +62,44 @@ class PostgresEventRepository(EventRepository):
             return True
         except Exception:
             return False
+
+    def latest_measurement(self, device_id: str, metric: str,
+                           before: datetime) -> Measurement | None:
+        """gets the newest measurement of the station and metric and creates Measurement"""
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT event_id, num_value, bool_value, unit, measured_at
+                FROM measurements
+                WHERE device_id = %s AND metric = %s AND measured_at < %s
+                ORDER BY measured_at DESC
+                LIMIT 1
+                """,
+                (device_id, metric, before),
+            ).fetchone()
+        if row is None:
+            return None
+        event_id, num, flag, unit, measured_at = row
+        value = flag if flag is not None else num
+        return Measurement(event_id, device_id, metric, value, unit, measured_at)
+
+    def measurement_averages(self, device_id: str, metric: str, start: datetime,
+                             end: datetime, step: timedelta) -> list[Point]:
+        """base calculates the average from points in intervals"""
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT date_bin(%s, measured_at, %s) AS bucket, avg(num_value)
+                FROM measurements
+                WHERE device_id = %s AND metric = %s
+                  AND measured_at >= %s AND measured_at < %s
+                  AND num_value IS NOT NULL
+                GROUP BY bucket
+                ORDER BY bucket
+                """,
+                (step, start, device_id, metric, start, end),
+            ).fetchall()
+        return [Point(t, value) for t, value in rows]
 
     def close(self) -> None:
         self._pool.close()
