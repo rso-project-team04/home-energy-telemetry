@@ -27,3 +27,18 @@ class EventRepository(ABC):
                              end: datetime, step: timedelta) -> list[Point]:
         """Average value per interval. Intervals are counted from `start`;
         intervals without measurements are left out."""
+
+    @abstractmethod
+    def measurement_points(self, device_id: str, metric: str, start: datetime,
+                           end: datetime) -> list[Point]:
+        """Every measurement with start <= t < end, oldest first."""
+
+    @abstractmethod
+    def latest_state_change(self, device_id: str, attribute: str,
+                            before: datetime) -> StateChange | None:
+        """Newest state change strictly before `before`, or None."""
+
+    @abstractmethod
+    def state_points(self, device_id: str, attribute: str, start: datetime,
+                     end: datetime) -> list[Point]:
+        """Every state change with start <= t < end, oldest first."""

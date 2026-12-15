@@ -46,3 +46,29 @@ class InMemoryEventRepository(EventRepository):
                 buckets.setdefault(bucket, []).append(m.value)
         return [Point(t, sum(values) / len(values))
                 for t, values in sorted(buckets.items())]
+
+
+    def measurement_points(self, device_id: str, metric: str, start: datetime,
+                           end: datetime) -> list[Point]:
+        inside = [m for m in self._measurements_of(device_id, metric)
+                  if start <= m.measured_at < end]
+        # events can arrive out of order (redelivery), so sort by time, not insertion
+        inside.sort(key=lambda m: m.measured_at)
+        return [Point(m.measured_at, m.value) for m in inside]
+
+    def _changes_of(self, device_id: str, attribute: str) -> list[StateChange]:
+        return [c for c in self.state_changes.values()
+                if c.device_id == device_id and c.attribute == attribute]
+
+    def latest_state_change(self, device_id: str, attribute: str,
+                            before: datetime) -> StateChange | None:
+        earlier = [c for c in self._changes_of(device_id, attribute)
+                   if c.occurred_at < before]
+        return max(earlier, key=lambda c: c.occurred_at, default=None)
+
+    def state_points(self, device_id: str, attribute: str, start: datetime,
+                     end: datetime) -> list[Point]:
+        inside = [c for c in self._changes_of(device_id, attribute)
+                  if start <= c.occurred_at < end]
+        inside.sort(key=lambda c: c.occurred_at)
+        return [Point(c.occurred_at, c.value) for c in inside]

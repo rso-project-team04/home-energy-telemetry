@@ -101,5 +101,57 @@ class PostgresEventRepository(EventRepository):
             ).fetchall()
         return [Point(t, value) for t, value in rows]
 
+    def measurement_points(self, device_id: str, metric: str, start: datetime,
+                           end: datetime) -> list[Point]:
+        """same query as averages, but without bins and averages"""
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT measured_at, num_value, bool_value
+                FROM measurements
+                WHERE device_id = %s AND metric = %s
+                  AND measured_at >= %s AND measured_at < %s
+                ORDER BY measured_at
+                """,
+                (device_id, metric, start, end),
+            ).fetchall()
+        return [Point(t, flag if flag is not None else num) for t, num, flag in rows]
+
+    def latest_state_change(self, device_id: str, attribute: str,
+                            before: datetime) -> StateChange | None:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT event_id, num_value, bool_value, unit, trigger, occurred_at
+                FROM state_changes
+                WHERE device_id = %s AND attribute = %s AND occurred_at < %s
+                ORDER BY occurred_at DESC
+                LIMIT 1
+                """,
+                (device_id, attribute, before),
+            ).fetchone()
+        if row is None:
+            return None
+        event_id, num, flag, unit, trigger, occurred_at = row
+        value = flag if flag is not None else num
+        return StateChange(event_id, device_id, attribute, value, unit, trigger, occurred_at)
+
+    def state_points(self, device_id: str, attribute: str, start: datetime,
+                     end: datetime) -> list[Point]:
+        """same as measurement points but for state changes"""
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT occurred_at, num_value, bool_value
+                FROM state_changes
+                WHERE device_id = %s AND attribute = %s
+                  AND occurred_at >= %s AND occurred_at < %s
+                ORDER BY occurred_at
+                """,
+                (device_id, attribute, start, end),
+            ).fetchall()
+        return [Point(t, flag if flag is not None else num) for t, num, flag in rows]
+
+
     def close(self) -> None:
         self._pool.close()
