@@ -123,9 +123,10 @@ def test_latest_state_change_of_unknown_device(repo, device):
 
 
 def test_state_points_are_sorted_and_inside_period(repo, device):
-    add_change(repo, device, 40, 80, attribute="brightness", unit="%")
-    add_change(repo, device, 10, 30, attribute="brightness", unit="%")
-    add_change(repo, device, -5, 100, attribute="brightness", unit="%")
-    add_change(repo, device, 60, 0, attribute="brightness", unit="%")
-    points = repo.state_points(device, "brightness", START, START + HOUR)
-    assert points == [Point(START + 10 * MINUTE, 30), Point(START + 40 * MINUTE, 80)]
+    add_change(repo, device, 40, True)
+    add_change(repo, device, 10, False)
+    add_change(repo, device, -5, True)
+    add_change(repo, device, 60, False)
+    points = repo.state_points(device, "on", START, START + HOUR)
+    assert points == [Point(START + 10 * MINUTE, False), Point(START + 40 * MINUTE, True)]
+    assert points[0].value is False
