@@ -72,3 +72,32 @@ class InMemoryEventRepository(EventRepository):
                   if start <= c.occurred_at < end]
         inside.sort(key=lambda c: c.occurred_at)
         return [Point(c.occurred_at, c.value) for c in inside]
+
+
+    def energy(self, start: datetime, end: datetime, step: timedelta,
+               max_gap: timedelta) -> dict[str, list[Point]]:
+        by_device: dict[str, list[Measurement]] = {}
+        for m in self.measurements.values():
+            # a measurement shortly before start still counts into the period
+            if m.metric == "power" and not m.is_boolean and start - max_gap < m.measured_at < end:
+                by_device.setdefault(m.device_id, []).append(m)
+
+        result = {}
+        for device_id, samples in by_device.items():
+            samples.sort(key=lambda m: m.measured_at)
+            buckets: dict[datetime, float] = {}
+            for m, following in zip(samples, samples[1:] + [None]):
+                until = m.measured_at + max_gap
+                if following is not None:
+                    until = min(until, following.measured_at)
+                a, b = max(m.measured_at, start), min(until, end)
+                while a < b:
+                    bucket = start + (a - start) // step * step
+                    piece_end = min(b, bucket + step)
+                    # W * s = J, and 1 kWh = 3 600 000 J
+                    kwh = m.value * (piece_end - a).total_seconds() / 3_600_000
+                    buckets[bucket] = buckets.get(bucket, 0.0) + kwh
+                    a = piece_end
+            if buckets:
+                result[device_id] = [Point(t, kwh) for t, kwh in sorted(buckets.items())]
+        return result

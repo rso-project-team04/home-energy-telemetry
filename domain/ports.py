@@ -42,3 +42,11 @@ class EventRepository(ABC):
     def state_points(self, device_id: str, attribute: str, start: datetime,
                      end: datetime) -> list[Point]:
         """Every state change with start <= t < end, oldest first."""
+
+    @abstractmethod
+    def energy(self, start: datetime, end: datetime, step: timedelta,
+               max_gap: timedelta) -> dict[str, list[Point]]:
+        """kWh per device and interval, from `power` measurements.
+        Each measurement counts until the next one of the same device, but for
+        at most `max_gap`. Intervals are counted from `start`; intervals
+        without measurements are left out."""

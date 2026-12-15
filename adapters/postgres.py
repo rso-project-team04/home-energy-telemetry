@@ -153,5 +153,42 @@ class PostgresEventRepository(EventRepository):
         return [Point(t, flag if flag is not None else num) for t, num, flag in rows]
 
 
+    def energy(self, start: datetime, end: datetime, step: timedelta,
+               max_gap: timedelta) -> dict[str, list[Point]]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                """
+                WITH samples AS (
+                    SELECT device_id, num_value AS watts, measured_at AS t,
+                           -- LEAST skips NULL, so the last sample just gets max_gap
+                           LEAST(LEAD(measured_at) OVER (PARTITION BY device_id ORDER BY measured_at),
+                                 measured_at + %(gap)s) AS until
+                    FROM measurements
+                    WHERE metric = 'power' AND num_value IS NOT NULL
+                      AND measured_at > %(start)s - %(gap)s AND measured_at < %(end)s
+                ),
+                segments AS (
+                    SELECT device_id, watts,
+                           GREATEST(t, %(start)s) AS a, LEAST(until, %(end)s) AS b
+                    FROM samples
+                )
+                SELECT s.device_id, k.bucket,
+                       sum(s.watts * extract(epoch FROM LEAST(s.b, k.bucket + %(step)s)
+                                                        - GREATEST(s.a, k.bucket))) / 3600000
+                FROM segments s
+                -- a segment is at most max_gap long, so it touches one or two intervals
+                CROSS JOIN LATERAL generate_series(
+                    date_bin(%(step)s, s.a, %(start)s), s.b, %(step)s) AS k(bucket)
+                WHERE s.a < s.b AND k.bucket < s.b
+                GROUP BY s.device_id, k.bucket
+                ORDER BY s.device_id, k.bucket
+                """,
+                {"start": start, "end": end, "step": step, "gap": max_gap},
+            ).fetchall()
+        result: dict[str, list[Point]] = {}
+        for device_id, bucket, kwh in rows:
+            result.setdefault(device_id, []).append(Point(bucket, kwh))
+        return result
+
     def close(self) -> None:
         self._pool.close()
