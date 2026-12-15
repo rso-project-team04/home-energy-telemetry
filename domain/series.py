@@ -39,3 +39,16 @@ def parse_interval(name: str) -> tuple[timedelta, timedelta]:
         return INTERVALS[name]
     except KeyError:
         raise InvalidQuery("interval must be 5m, 1h or 1d") from None
+
+
+def steps(start: datetime, initial: Value | None, changes: list[Point]) -> list[Point]:
+   """Value at `start` (if known), then only the points where the value changes."""
+   points = [] if initial is None else [Point(start, initial)]
+   for p in changes:
+      if points and p.value == points[-1].value:
+         continue  # same value again (contact is resent every minute), not a new step
+      if points and p.t == points[-1].t:
+         points[-1] = p  # a change exactly at start replaces the value from before start
+      else:
+         points.append(p)
+   return points
