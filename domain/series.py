@@ -11,7 +11,8 @@ INTERVALS = {
     "1d": (timedelta(days=1), timedelta(days=366)),
 }
 MAX_RANGE_WITHOUT_INTERVAL = timedelta(days=31)
-
+# power is sent at least every minute, so a sample older than this means data is missing
+MAX_POWER_GAP = timedelta(minutes=2)
 
 @dataclass(frozen=True)
 class Point:
