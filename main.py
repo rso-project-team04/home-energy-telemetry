@@ -4,10 +4,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from adapters.memory import InMemoryEventRepository
 from domain.ports import EventRepository
+from usecases.get_energy import GetEnergy
 from usecases.get_measurement_series import GetMeasurementSeries
 from usecases.get_state_series import GetStateSeries
 from usecases.record_event import RecordEvent
 from web.api import create_router
+from web.energy import create_energy_router
 from web.problems import add_problem_handlers
 from web.series import create_series_router
 
@@ -56,6 +58,7 @@ def create_app(repository: EventRepository | None = None) -> FastAPI:
    add_problem_handlers(app)
    app.include_router(create_router(readiness_checks=checks))
    app.include_router(create_series_router(GetMeasurementSeries(repository), GetStateSeries(repository)))
+   app.include_router(create_energy_router(GetEnergy(repository)))
    return app
 
 
