@@ -28,9 +28,9 @@ class Series:
 
 def check_range(start: datetime, end: datetime, max_range: timedelta) -> None:
     if start.tzinfo is None or end.tzinfo is None:
-        raise InvalidQuery("from and to need a timezone")
+        raise InvalidQuery("start and end need a timezone")
     if start >= end:
-        raise InvalidQuery("from must be before to")
+        raise InvalidQuery("start must be before end")
     if end - start > max_range:
         raise InvalidQuery(f"period can be at most {max_range.days} days")
 

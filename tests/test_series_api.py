@@ -82,6 +82,7 @@ def test_too_long_period(client):
 def test_time_without_timezone(client):
     response = client.get(URL, params=QUERY | {"start": "2026-12-01T17:00:00"})
     assert_problem(response, 400)
+    assert response.json()["detail"] == "start and end need a timezone"
 
 
 def test_missing_parameter(client):
